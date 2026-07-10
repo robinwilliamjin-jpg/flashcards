@@ -1,0 +1,928 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<title>字卡 · Mandarin Flashcards</title>
+<link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@500;700;900&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/opencc-js@1.4.0/dist/umd/t2cn.js"></script>
+<style>
+  :root{
+    --ink-bg: #161B22;
+    --ink-bg-raised: #1E2530;
+    --ink-line: #2C3542;
+    --paper: #EFE7D4;
+    --paper-text: #2B2118;
+    --paper-text-soft: #5A4E3C;
+    --jade: #4C8577;
+    --jade-soft: #3A6459;
+    --amber: #C79A4B;
+    --brick: #A6483B;
+    --cream-text: #E8E4D8;
+    --cream-text-soft: #9AA3AF;
+    --radius-lg: 22px;
+    --radius-md: 14px;
+    --serif: 'Noto Serif TC', 'PingFang TC', 'Microsoft JhengHei', serif;
+    --sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang TC', sans-serif;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color: transparent;}
+  html,body{height:100%;}
+  body{
+    margin:0;
+    background: var(--ink-bg);
+    color: var(--cream-text);
+    font-family: var(--sans);
+    overscroll-behavior-y: contain;
+  }
+  #app{
+    max-width: 480px;
+    margin: 0 auto;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    position: relative;
+  }
+  .topbar{
+    padding: 18px 20px 10px;
+    display:flex;
+    align-items:baseline;
+    justify-content:space-between;
+  }
+  .topbar h1{
+    font-family: var(--serif);
+    font-size: 20px;
+    font-weight: 700;
+    margin:0;
+    letter-spacing: .5px;
+  }
+  .topbar h1 .zh{ color: var(--amber); }
+  .topbar .count-pill{
+    font-size: 12px;
+    color: var(--cream-text-soft);
+    background: var(--ink-bg-raised);
+    border: 1px solid var(--ink-line);
+    padding: 4px 10px;
+    border-radius: 999px;
+  }
+  main{ flex:1; display:flex; flex-direction:column; padding: 4px 20px 100px; }
+  .view{ display:none; flex:1; flex-direction:column; }
+  .view.active{ display:flex; }
+
+  /* ---------- STUDY VIEW ---------- */
+  .study-progress{
+    display:flex; align-items:center; gap:10px; margin: 10px 0 18px;
+    font-size: 12px; color: var(--cream-text-soft);
+  }
+  .study-progress .bar{
+    flex:1; height:4px; background: var(--ink-line); border-radius:4px; overflow:hidden;
+  }
+  .study-progress .bar-fill{
+    height:100%; background: var(--jade); width:0%; transition: width .3s ease;
+  }
+  .chip-row{
+    display:flex; gap:8px; overflow-x:auto; padding: 4px 0 12px;
+    -webkit-overflow-scrolling: touch; scrollbar-width: none;
+  }
+  .chip-row::-webkit-scrollbar{ display:none; }
+  .chip{
+    flex-shrink:0; padding: 7px 14px; border-radius: 999px; font-size: 12px;
+    background: var(--ink-bg-raised); border:1px solid var(--ink-line); color: var(--cream-text-soft);
+    cursor:pointer; white-space:nowrap;
+  }
+  .chip.active{ background: var(--jade); border-color: var(--jade); color:#fff; }
+  .chip-editable{ display:flex; align-items:center; gap:6px; }
+  .chip-editable .chip-rename{ opacity:.7; font-size:11px; }
+  .chip-editable.active .chip-rename{ opacity:.9; }
+  .category-tag{
+    display:inline-block; font-size: 10px; font-weight:600; letter-spacing:.3px;
+    color: var(--jade-soft); background: rgba(76,133,119,.12);
+    border: 1px solid rgba(76,133,119,.3); border-radius: 999px;
+    padding: 3px 9px; margin-bottom: 8px;
+  }
+  .card-stage{
+    flex:1; display:flex; align-items:center; justify-content:center;
+    padding: 6px 0 18px;
+  }
+  .flashcard{
+    width: 100%;
+    max-width: 380px;
+    height: min(58vh, 440px);
+    position: relative;
+    transition: transform .16s ease;
+    cursor: pointer;
+  }
+  .flashcard.flipping{ transform: scaleX(0.02); }
+  .face{
+    position:absolute; inset:0;
+    background: var(--paper);
+    color: var(--paper-text);
+    border-radius: var(--radius-lg);
+    box-shadow: 0 18px 40px -12px rgba(0,0,0,.55), 0 2px 0 rgba(0,0,0,.15) inset;
+    display:none;
+    flex-direction:column;
+    padding: 22px;
+    overflow: hidden;
+  }
+  .face.visible{ display:flex; }
+  .stamp{
+    position:absolute; top:16px; right:16px;
+    width: 40px; height:40px;
+    border: 1.5px dashed var(--jade-soft);
+    border-radius: 10px;
+    display:flex; align-items:center; justify-content:center;
+    transform: rotate(7deg);
+    font-family: var(--serif);
+    font-weight: 700;
+    font-size: 17px;
+    color: var(--jade-soft);
+    opacity: .8;
+  }
+  .stamp.new{ color: var(--brick); border-color: var(--brick); }
+  .face-front{ align-items:center; justify-content:center; text-align:center; }
+  .word-zh{
+    font-family: var(--serif);
+    font-weight: 900;
+    font-size: clamp(52px, 16vw, 76px);
+    line-height: 1.1;
+    letter-spacing: 2px;
+  }
+  .word-zh-simp{
+    font-family: var(--serif); font-weight: 900;
+    font-size: clamp(52px, 16vw, 76px);
+    line-height: 1.1;
+    letter-spacing: 2px;
+    color: var(--jade-soft);
+    margin-top: 6px;
+  }
+  .tap-hint{
+    position:absolute; bottom:16px; left:0; right:0;
+    text-align:center; font-size: 11px; color: var(--paper-text-soft);
+    letter-spacing: .5px;
+  }
+  .face-back{ justify-content:flex-start; }
+  .pinyin{
+    font-family: var(--sans); font-weight: 600; font-size: 22px;
+    color: var(--jade-soft); margin-top: 26px;
+  }
+  .word-zh-small{
+    font-family: var(--serif); font-weight:700; font-size: 36px; margin-top:4px;
+  }
+  .simp-inline{
+    font-family: var(--sans); font-size: 18px; font-weight:500;
+    color: var(--paper-text-soft); margin-left: 6px;
+  }
+  .meaning{
+    font-size: 17px; font-weight: 500; margin-top: 14px; line-height:1.4;
+  }
+  .example-block{
+    margin-top: auto;
+    padding-top: 14px;
+    border-top: 1px solid rgba(43,33,24,.15);
+  }
+  .example-zh{ font-family: var(--serif); font-size: 16px; line-height:1.55; }
+  .example-zh-simp{ font-family: var(--serif); font-size: 14px; line-height:1.5; color: var(--paper-text-soft); margin-top: 2px; }
+  .example-en{ font-size: 13px; color: var(--paper-text-soft); margin-top: 6px; line-height:1.5; }
+  .no-example{ font-size: 13px; color: var(--paper-text-soft); font-style:italic; }
+
+  .grade-row{
+    display:flex; gap:10px; margin-top: 6px; visibility:hidden; height:52px;
+  }
+  .grade-row.show{ visibility:visible; }
+  .grade-btn{
+    flex:1; border:none; border-radius: var(--radius-md);
+    font-family: var(--sans); font-weight:700; font-size:14px;
+    padding: 14px 0; color:#fff; cursor:pointer;
+    display:flex; flex-direction:column; align-items:center; gap:2px;
+  }
+  .grade-btn small{ font-weight:500; font-size:10px; opacity:.85; }
+  .grade-again{ background: var(--brick); }
+  .grade-good{ background: var(--jade); }
+  .grade-easy{ background: var(--amber); color:#2B2118; }
+
+  .empty-state{
+    flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center;
+    text-align:center; gap: 14px; padding: 20px;
+  }
+  .empty-state .ring{
+    width:64px; height:64px; border-radius:50%;
+    border: 2px solid var(--jade);
+    display:flex; align-items:center; justify-content:center;
+    font-size: 28px; color: var(--jade);
+  }
+  .empty-state h2{ font-family: var(--serif); font-size:19px; margin:0; }
+  .empty-state p{ font-size: 13px; color: var(--cream-text-soft); margin:0; max-width:280px; }
+  .ghost-btn{
+    background:transparent; border:1px solid var(--ink-line); color: var(--cream-text);
+    padding: 10px 18px; border-radius: 999px; font-size:13px; cursor:pointer; margin-top:4px;
+  }
+
+  /* ---------- IMPORT VIEW ---------- */
+  .section-title{ font-family: var(--serif); font-size:18px; font-weight:700; margin: 14px 0 4px; }
+  .section-sub{ font-size:13px; color: var(--cream-text-soft); margin:0 0 14px; line-height:1.5; }
+  textarea{
+    width:100%; min-height: 140px; resize: vertical;
+    background: var(--ink-bg-raised); border:1px solid var(--ink-line); color: var(--cream-text);
+    border-radius: var(--radius-md); padding: 12px; font-family: monospace; font-size:12px;
+  }
+  .file-row{
+    display:flex; align-items:center; gap:10px; margin: 12px 0;
+  }
+  .file-label{
+    border:1px dashed var(--ink-line); border-radius: var(--radius-md);
+    padding: 12px; font-size:13px; color: var(--cream-text-soft);
+    flex:1; text-align:center; cursor:pointer;
+  }
+  input[type=file]{ display:none; }
+  .primary-btn{
+    width:100%; border:none; border-radius: var(--radius-md);
+    background: var(--jade); color:#fff; font-weight:700; font-size:15px;
+    padding: 14px 0; margin-top: 8px; cursor:pointer;
+  }
+  .primary-btn:disabled{ opacity:.4; }
+  .import-result{
+    margin-top: 14px; font-size:13px; padding: 12px 14px; border-radius: var(--radius-md);
+    background: var(--ink-bg-raised); border: 1px solid var(--ink-line); line-height:1.6; display:none;
+  }
+  .import-result.show{ display:block; }
+  .import-result b{ color: var(--jade); }
+
+  /* ---------- DECK VIEW ---------- */
+  .search-row{ margin: 10px 0 14px; }
+  .search-row input{
+    width:100%; padding: 12px 14px; border-radius: 999px;
+    border: 1px solid var(--ink-line); background: var(--ink-bg-raised);
+    color: var(--cream-text); font-size:14px;
+  }
+  .deck-list{ display:flex; flex-direction:column; gap:8px; }
+  .deck-row{
+    display:flex; align-items:center; justify-content:space-between; gap:10px;
+    background: var(--ink-bg-raised); border:1px solid var(--ink-line);
+    border-radius: var(--radius-md); padding: 12px 14px;
+  }
+  .deck-row .info{ min-width:0; }
+  .deck-row .zh{ font-family: var(--serif); font-weight:700; font-size:17px; }
+  .deck-row .zh .simp-inline{ font-size:13px; }
+  .deck-row .py{ font-size:12px; color: var(--jade); margin-top:2px; }
+  .deck-row .mn{ font-size:12px; color: var(--cream-text-soft); margin-top:2px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .deck-row .level-tag{ font-size:10px; color: var(--cream-text-soft); flex-shrink:0; text-align:right; }
+  .deck-row .del{
+    background:none; border:none; color: var(--brick); font-size:18px; cursor:pointer; padding:4px 6px; flex-shrink:0;
+  }
+  .backup-row{ display:flex; gap:10px; margin-top: 18px; }
+  .backup-row button{
+    flex:1; padding: 10px 0; border-radius: var(--radius-md); font-size:12px; cursor:pointer;
+    background: var(--ink-bg-raised); color: var(--cream-text-soft); border:1px solid var(--ink-line);
+  }
+
+  /* ---------- NAV ---------- */
+  .bottomnav{
+    position: fixed; bottom:0; left:0; right:0;
+    max-width: 480px; margin:0 auto;
+    background: rgba(22,27,34,.92); backdrop-filter: blur(10px);
+    border-top: 1px solid var(--ink-line);
+    display:flex; padding: 8px 10px calc(8px + env(safe-area-inset-bottom));
+  }
+  .nav-btn{
+    flex:1; background:none; border:none; color: var(--cream-text-soft);
+    display:flex; flex-direction:column; align-items:center; gap:4px;
+    font-size: 11px; padding: 6px 0; cursor:pointer; font-family: var(--sans);
+  }
+  .nav-btn.active{ color: var(--amber); }
+  .nav-btn svg{ width:20px; height:20px; }
+</style>
+</head>
+<body>
+<div id="app">
+
+  <div class="topbar">
+    <h1><span class="zh">字</span>卡 Flashcards</h1>
+    <span class="count-pill" id="deckCountPill">0 words</span>
+  </div>
+
+  <main>
+
+    <!-- STUDY -->
+    <section class="view active" id="view-study">
+      <div class="chip-row" id="studyChips"></div>
+      <div class="study-progress" id="studyProgressWrap" style="display:none">
+        <span id="studyProgressLabel">1 / 10</span>
+        <div class="bar"><div class="bar-fill" id="studyProgressFill"></div></div>
+      </div>
+
+      <div class="card-stage" id="cardStage"></div>
+
+      <div class="grade-row" id="gradeRow">
+        <button class="grade-btn grade-again" data-grade="again">Again<small>10 min</small></button>
+        <button class="grade-btn grade-good" data-grade="good">Good<small id="goodInterval">1d</small></button>
+        <button class="grade-btn grade-easy" data-grade="easy">Easy<small id="easyInterval">3d</small></button>
+      </div>
+    </section>
+
+    <!-- IMPORT -->
+    <section class="view" id="view-import">
+      <div class="section-title">Add words</div>
+      <p class="section-sub">Paste a Language Reactor export (words get grouped into a category named after the video automatically), or paste a JSON word list — ask Claude to build one from a photo, article, or menu with a category for each word. Words already in your deck are skipped automatically.</p>
+
+      <div class="file-row">
+        <label class="file-label" for="fileInput">📄 Choose a .csv / .tsv / .txt / .json file…</label>
+        <input type="file" id="fileInput" accept=".csv,.tsv,.txt,.json">
+      </div>
+
+      <textarea id="pasteArea" placeholder="…or paste the exported text, or a JSON word list, here"></textarea>
+
+      <button class="primary-btn" id="importBtn">Add to deck</button>
+      <div class="import-result" id="importResult"></div>
+    </section>
+
+    <!-- DECK -->
+    <section class="view" id="view-deck">
+      <div class="section-title">Your deck</div>
+      <div class="search-row"><input type="text" id="searchInput" placeholder="Search word, pinyin, meaning…"></div>
+      <p class="section-sub" style="margin:-6px 0 8px;">Tap ✎ on a category to rename it — give two categories the same new name to merge them.</p>
+      <div class="chip-row" id="deckChips"></div>
+      <div class="deck-list" id="deckList"></div>
+      <div class="backup-row">
+        <button id="backupBtn">Download backup (.json)</button>
+        <button id="restoreBtn">Restore backup</button>
+        <input type="file" id="restoreInput" accept=".json" style="display:none">
+      </div>
+    </section>
+
+  </main>
+
+  <nav class="bottomnav">
+    <button class="nav-btn active" data-view="study">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 10h18"/></svg>
+      Study
+    </button>
+    <button class="nav-btn" data-view="import">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="M7 8l5-5 5 5"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
+      Add
+    </button>
+    <button class="nav-btn" data-view="deck">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h16"/></svg>
+      Deck
+    </button>
+  </nav>
+
+</div>
+
+<script>
+(function(){
+  "use strict";
+
+  var STORAGE_KEY = "mflash_deck_v1";
+  var CATEGORY_KEY = "mflash_category_v1";
+  var deck = {}; // keyed by word text
+  var queue = [];
+  var qIndex = 0;
+  var current = null;
+  var flipped = false;
+  var reviewingEarly = false;
+  var selectedCategory = "All";
+
+  var openccConverter = null;
+  try{
+    if(window.OpenCC){ openccConverter = OpenCC.Converter({from:"tw", to:"cn"}); }
+  }catch(e){ openccConverter = null; }
+
+  function toSimplified(text){
+    if(!text) return "";
+    if(!openccConverter) return "";
+    try{ return openccConverter(text); }catch(e){ return ""; }
+  }
+
+  // ---------- persistence ----------
+  function load(){
+    try{
+      var raw = localStorage.getItem(STORAGE_KEY);
+      deck = raw ? JSON.parse(raw) : {};
+    }catch(e){ deck = {}; }
+    try{
+      selectedCategory = localStorage.getItem(CATEGORY_KEY) || "All";
+    }catch(e){ selectedCategory = "All"; }
+  }
+  function save(){
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(deck));
+  }
+  function saveCategory(){
+    localStorage.setItem(CATEGORY_KEY, selectedCategory);
+  }
+
+  // ---------- helpers ----------
+  function decodeEntities(str){
+    if(!str) return "";
+    var el = document.createElement("textarea");
+    el.innerHTML = str;
+    var out = el.value;
+    out = out.replace(/\u202f|&#8239;/g, " ");
+    return out.trim();
+  }
+
+  var POS_MAP = {
+    "Noun":"名","Verb":"動","Adjective":"形","Adverb":"副","Pronoun":"代",
+    "Conjunction":"連","Preposition":"介","Interjection":"嘆","Number":"數",
+    "Measure Word":"量","Measure":"量","Particle":"助","Proper Noun":"專"
+  };
+  function posAbbrev(pos){
+    if(!pos) return "";
+    return POS_MAP[pos] || pos.charAt(0);
+  }
+
+  // simple delimited-text parser: handles quotes, escaped quotes, embedded newlines
+  function parseDelimited(text, delim){
+    var rows = [], row = [], field = "", inQuotes = false;
+    for(var i=0;i<text.length;i++){
+      var c = text[i];
+      if(inQuotes){
+        if(c === '"'){
+          if(text[i+1] === '"'){ field += '"'; i++; }
+          else{ inQuotes = false; }
+        } else { field += c; }
+      } else {
+        if(c === '"'){ inQuotes = true; }
+        else if(c === delim){ row.push(field); field = ""; }
+        else if(c === '\r'){ /* skip */ }
+        else if(c === '\n'){ row.push(field); rows.push(row); row = []; field = ""; }
+        else { field += c; }
+      }
+    }
+    if(field.length || row.length){ row.push(field); rows.push(row); }
+    return rows;
+  }
+
+  function shortenTitle(title){
+    if(!title) return "General";
+    title = title.trim();
+    return title.length > 40 ? title.slice(0,40) + "…" : title;
+  }
+
+  function addCard(fields){
+    // fields: word, pinyin, meaning, pos, example_zh, example_en, category
+    var word = (fields.word || "").trim();
+    if(!word) return "skipped";
+    if(deck[word]){
+      // word already exists: only apply a category update if one was explicitly given
+      if(fields.category && deck[word].category !== fields.category){
+        deck[word].category = fields.category;
+        return "updated";
+      }
+      return "skipped";
+    }
+    deck[word] = {
+      word: word,
+      pinyin: fields.pinyin || "",
+      meaning: fields.meaning || "",
+      pos: fields.pos || "",
+      example_zh: fields.example_zh || "",
+      example_en: fields.example_en || "",
+      category: fields.category || "General",
+      level: 0,
+      interval: 0,
+      due: Date.now(),
+      seen: 0,
+      streak: 0,
+      added: Date.now()
+    };
+    return true;
+  }
+
+  function importLRFormat(text){
+    var rows = parseDelimited(text, "\t");
+    var added = 0, skipped = 0, updated = 0, ignored = 0;
+    rows.forEach(function(r){
+      if(!r || r.length < 9) { ignored++; return; }
+      var type = (r[1] || "").trim();
+      var word = decodeEntities(r[4]);
+      if(type !== "Word" || !word){ ignored++; return; }
+      var existedBefore = !!deck[word];
+      var exampleEn = (r[3] && r[3].trim() !== "-") ? decodeEntities(r[3]) : "";
+      var result = addCard({
+        word: word,
+        pinyin: decodeEntities(r[12]),
+        meaning: decodeEntities(r[8]),
+        pos: decodeEntities(r[6]),
+        example_zh: decodeEntities(r[2]),
+        example_en: exampleEn,
+        category: existedBefore ? null : "General"
+      });
+      if(result === true || result === "added") added++;
+      else if(result === "updated") updated++;
+      else skipped++;
+    });
+    save();
+    return {added: added, skipped: skipped, updated: updated, ignored: ignored};
+  }
+
+  function importJSONFormat(text){
+    var added = 0, skipped = 0, updated = 0, ignored = 0;
+    var list;
+    try{ list = JSON.parse(text); }catch(e){ return {added:0, skipped:0, updated:0, ignored:0, error:true}; }
+    if(!Array.isArray(list)){
+      // allow {cards:[...]} wrapper too
+      list = Array.isArray(list && list.cards) ? list.cards : null;
+    }
+    if(!list) return {added:0, skipped:0, updated:0, ignored:0, error:true};
+    list.forEach(function(item){
+      if(!item || !item.word){ ignored++; return; }
+      var result = addCard({
+        word: item.word,
+        pinyin: item.pinyin || "",
+        meaning: item.meaning || "",
+        pos: item.pos || "",
+        example_zh: item.example_zh || item.example || "",
+        example_en: item.example_en || "",
+        category: item.category || "General"
+      });
+      if(result === true || result === "added") added++;
+      else if(result === "updated") updated++;
+      else skipped++;
+    });
+    save();
+    return {added: added, skipped: skipped, updated: updated, ignored: ignored};
+  }
+
+  function importText(text){
+    var trimmed = text.trim();
+    if(trimmed.charAt(0) === "[" || trimmed.charAt(0) === "{"){
+      var res = importJSONFormat(trimmed);
+      if(!res.error) return res;
+    }
+    return importLRFormat(text);
+  }
+
+  // ---------- SRS ----------
+  function gradeCard(card, rating){
+    var now = Date.now();
+    card.seen = (card.seen||0) + 1;
+    if(rating === "again"){
+      card.streak = 0;
+      card.interval = 10/1440; // 10 minutes in days
+      card.level = 0;
+    } else if(rating === "good"){
+      card.streak = (card.streak||0) + 1;
+      card.interval = card.interval ? card.interval * 2 : 1;
+      card.level = (card.level||0) + 1;
+    } else if(rating === "easy"){
+      card.streak = (card.streak||0) + 1;
+      card.interval = card.interval ? card.interval * 3 : 3;
+      card.level = (card.level||0) + 2;
+    }
+    card.due = now + card.interval * 86400000;
+    card.lastReview = now;
+    save();
+  }
+
+  function fmtInterval(days){
+    if(days < 1) return Math.round(days*1440) + "m";
+    if(days < 30) return Math.round(days) + "d";
+    return Math.round(days/30) + "mo";
+  }
+
+  // ---------- CATEGORIES ----------
+  function getCategories(){
+    var set = {};
+    Object.values(deck).forEach(function(c){ set[c.category || "General"] = true; });
+    return Object.keys(set).sort();
+  }
+
+  function renderChips(containerId, onSelect, opts){
+    opts = opts || {};
+    var el = document.getElementById(containerId);
+    var cats = getCategories();
+    if(cats.length === 0){ el.innerHTML = ""; return; }
+    if(cats.indexOf(selectedCategory) === -1) selectedCategory = "All";
+    var all = ["All"].concat(cats);
+    el.innerHTML = all.map(function(cat){
+      var active = cat === selectedCategory ? " active" : "";
+      var editable = opts.editable && cat !== "All";
+      var renameBtn = editable ? '<span class="chip-rename" data-rename="' + encodeURIComponent(cat) + '">✎</span>' : "";
+      return '<div class="chip' + (editable?' chip-editable':'') + active + '" data-cat="' + encodeURIComponent(cat) + '">' + cat + renameBtn + '</div>';
+    }).join("");
+    el.querySelectorAll(".chip").forEach(function(chip){
+      chip.addEventListener("click", function(e){
+        if(e.target.closest("[data-rename]")) return;
+        selectedCategory = decodeURIComponent(chip.getAttribute("data-cat"));
+        saveCategory();
+        onSelect();
+      });
+    });
+    if(opts.editable){
+      el.querySelectorAll("[data-rename]").forEach(function(btn){
+        btn.addEventListener("click", function(e){
+          e.stopPropagation();
+          var oldCat = decodeURIComponent(btn.getAttribute("data-rename"));
+          var newCat = window.prompt("Rename category \"" + oldCat + "\" to (words in other categories with the same new name will merge together):", oldCat);
+          if(newCat === null) return;
+          newCat = newCat.trim();
+          if(!newCat || newCat === oldCat) return;
+          Object.values(deck).forEach(function(c){
+            if((c.category || "General") === oldCat) c.category = newCat;
+          });
+          save();
+          if(selectedCategory === oldCat) selectedCategory = newCat;
+          saveCategory();
+          onSelect();
+        });
+      });
+    }
+  }
+
+  // ---------- STUDY VIEW ----------
+  function buildQueue(){
+    var now = Date.now();
+    var all = Object.values(deck);
+    if(selectedCategory !== "All"){
+      all = all.filter(function(c){ return (c.category || "General") === selectedCategory; });
+    }
+    var pool = reviewingEarly ? all : all.filter(function(c){ return c.due <= now; });
+    // shuffle
+    for(var i = pool.length - 1; i > 0; i--){
+      var j = Math.floor(Math.random() * (i+1));
+      var tmp = pool[i]; pool[i] = pool[j]; pool[j] = tmp;
+    }
+    queue = pool;
+    qIndex = 0;
+  }
+
+  function frontFontSize(len){
+    if(len <= 4) return null; // let the default CSS clamp handle short words
+    return Math.max(30, Math.min(76, Math.floor(480 / len)));
+  }
+
+  function renderStudy(){
+    renderChips("studyChips", function(){
+      qIndex = 0;
+      buildQueue();
+      renderStudy();
+    });
+    var stage = document.getElementById("cardStage");
+    var gradeRow = document.getElementById("gradeRow");
+    var progWrap = document.getElementById("studyProgressWrap");
+
+    if(qIndex >= queue.length){
+      progWrap.style.display = "none";
+      gradeRow.classList.remove("show");
+      renderEmptyState(stage);
+      return;
+    }
+
+    progWrap.style.display = "flex";
+    document.getElementById("studyProgressLabel").textContent = (qIndex+1) + " / " + queue.length;
+    document.getElementById("studyProgressFill").style.width = Math.round(((qIndex)/queue.length)*100) + "%";
+
+    current = queue[qIndex];
+    flipped = false;
+    gradeRow.classList.remove("show");
+
+    var isNew = !current.lastReview;
+    var stampLabel = isNew ? "新" : posAbbrev(current.pos);
+    var simpWord = toSimplified(current.word);
+    var showSimpWord = simpWord && simpWord !== current.word;
+    var frontSize = frontFontSize(current.word.length);
+    var sizeStyle = frontSize ? (' style="font-size:' + frontSize + 'px"') : '';
+
+    stage.innerHTML =
+      '<div class="flashcard" id="flashcard">' +
+        '<div class="face face-front visible">' +
+          '<div class="stamp' + (isNew?' new':'') + '">' + stampLabel + '</div>' +
+          '<div class="word-zh"' + sizeStyle + '>' + current.word + '</div>' +
+          (showSimpWord ? '<div class="word-zh-simp"' + sizeStyle + '>' + simpWord + '</div>' : '') +
+          '<div class="tap-hint">tap to flip</div>' +
+        '</div>' +
+        '<div class="face face-back">' +
+          '<div class="category-tag">' + (current.category || "General") + '</div>' +
+          '<div class="pinyin">' + (current.pinyin || '') + '</div>' +
+          '<div class="word-zh-small">' + current.word +
+            (showSimpWord ? '<span class="simp-inline">/ ' + simpWord + '</span>' : '') +
+          '</div>' +
+          '<div class="meaning">' + (current.meaning || '') + '</div>' +
+          renderExampleBlock(current) +
+        '</div>' +
+      '</div>';
+
+    document.getElementById("flashcard").addEventListener("click", function(){
+      var el = this;
+      var front = el.querySelector(".face-front");
+      var back = el.querySelector(".face-back");
+      el.classList.add("flipping");
+      setTimeout(function(){
+        flipped = !flipped;
+        front.classList.toggle("visible", !flipped);
+        back.classList.toggle("visible", flipped);
+        el.classList.remove("flipping");
+        if(flipped) gradeRow.classList.add("show");
+      }, 150);
+    });
+
+    document.getElementById("goodInterval").textContent = fmtInterval(current.interval ? current.interval*2 : 1);
+    document.getElementById("easyInterval").textContent = fmtInterval(current.interval ? current.interval*3 : 3);
+  }
+
+  function renderExampleBlock(card){
+    if(!card.example_zh && !card.example_en){
+      return '<div class="example-block"><div class="no-example">No example sentence saved for this word.</div></div>';
+    }
+    var simpEx = toSimplified(card.example_zh);
+    var showSimpEx = simpEx && simpEx !== card.example_zh;
+    var simpLine = showSimpEx ? '<div class="example-zh-simp">' + simpEx + '</div>' : '';
+    var zhLine = card.example_zh ? '<div class="example-zh">' + card.example_zh + '</div>' : '';
+    var enLine = card.example_en ? '<div class="example-en">' + card.example_en + '</div>' : '';
+    return '<div class="example-block">' + zhLine + simpLine + enLine + '</div>';
+  }
+
+  function renderEmptyState(stage){
+    var total = Object.keys(deck).length;
+    if(total === 0){
+      stage.innerHTML =
+        '<div class="empty-state">' +
+          '<div class="ring">＋</div>' +
+          '<h2>Your deck is empty</h2>' +
+          '<p>Go to Add and paste in a Language Reactor export to get started.</p>' +
+        '</div>';
+      return;
+    }
+    var scoped = selectedCategory === "All" ? Object.values(deck) : Object.values(deck).filter(function(c){ return (c.category||"General") === selectedCategory; });
+    if(scoped.length === 0){
+      stage.innerHTML =
+        '<div class="empty-state">' +
+          '<div class="ring">–</div>' +
+          '<h2>No words in this category</h2>' +
+          '<p>Pick a different category above, or add more words tagged "' + selectedCategory + '".</p>' +
+        '</div>';
+      return;
+    }
+    var nextDue = scoped.reduce(function(min,c){ return Math.min(min, c.due); }, Infinity);
+    var mins = Math.max(1, Math.round((nextDue - Date.now())/60000));
+    var when = mins < 60 ? (mins + " min") : (mins < 1440 ? Math.round(mins/60)+" hr" : Math.round(mins/1440)+" day(s)");
+    stage.innerHTML =
+      '<div class="empty-state">' +
+        '<div class="ring">✓</div>' +
+        '<h2>All caught up</h2>' +
+        '<p>Next word is due in about ' + when + '. Nice work — come back later, or review early below.</p>' +
+        '<button class="ghost-btn" id="reviewEarlyBtn">Study anyway</button>' +
+      '</div>';
+    var btn = document.getElementById("reviewEarlyBtn");
+    if(btn) btn.addEventListener("click", function(){
+      reviewingEarly = true;
+      buildQueue();
+      renderStudy();
+    });
+  }
+
+  document.getElementById("gradeRow").addEventListener("click", function(e){
+    var btn = e.target.closest(".grade-btn");
+    if(!btn || !current) return;
+    gradeCard(current, btn.getAttribute("data-grade"));
+    qIndex++;
+    renderStudy();
+    refreshCountPill();
+  });
+
+  // ---------- IMPORT VIEW ----------
+  document.getElementById("fileInput").addEventListener("change", function(e){
+    var file = e.target.files[0];
+    if(!file) return;
+    var reader = new FileReader();
+    reader.onload = function(ev){
+      document.getElementById("pasteArea").value = ev.target.result;
+    };
+    reader.readAsText(file, "UTF-8");
+  });
+
+  document.getElementById("importBtn").addEventListener("click", function(){
+    var text = document.getElementById("pasteArea").value;
+    if(!text.trim()) return;
+    var result = importText(text);
+    var box = document.getElementById("importResult");
+    box.classList.add("show");
+    box.innerHTML = "Added <b>" + result.added + "</b> new word(s)" +
+      (result.updated ? (", recategorized <b>" + result.updated + "</b> existing word(s)") : "") + ". " +
+      "Skipped " + result.skipped + " already in your deck" +
+      (result.ignored ? (", ignored " + result.ignored + " non-word row(s).") : ".");
+    document.getElementById("pasteArea").value = "";
+    document.getElementById("fileInput").value = "";
+    refreshCountPill();
+    renderDeckList();
+  });
+
+  // ---------- DECK VIEW ----------
+  function refreshCountPill(){
+    var n = Object.keys(deck).length;
+    var now = Date.now();
+    var due = Object.values(deck).filter(function(c){ return c.due <= now; }).length;
+    document.getElementById("deckCountPill").textContent = n + " word" + (n===1?"":"s") + (due ? " · " + due + " due" : "");
+  }
+
+  function renderDeckList(){
+    renderChips("deckChips", function(){ renderDeckList(); }, {editable:true});
+    var q = document.getElementById("searchInput").value.trim().toLowerCase();
+    var list = document.getElementById("deckList");
+    var words = Object.values(deck).sort(function(a,b){ return b.added - a.added; });
+    if(selectedCategory !== "All"){
+      words = words.filter(function(c){ return (c.category || "General") === selectedCategory; });
+    }
+    if(q){
+      words = words.filter(function(c){
+        return c.word.toLowerCase().indexOf(q) > -1 ||
+               (c.pinyin||"").toLowerCase().indexOf(q) > -1 ||
+               (c.meaning||"").toLowerCase().indexOf(q) > -1;
+      });
+    }
+    if(words.length === 0){
+      list.innerHTML = '<div class="section-sub">No words found.</div>';
+      return;
+    }
+    list.innerHTML = words.map(function(c){
+      var levelLabel = !c.lastReview ? "new" : ("Lv " + (c.level||0));
+      var simpWord = toSimplified(c.word);
+      var showSimpWord = simpWord && simpWord !== c.word;
+      return '<div class="deck-row" data-word="' + encodeURIComponent(c.word) + '">' +
+        '<div class="info">' +
+          '<div class="zh">' + c.word + (showSimpWord ? '<span class="simp-inline">/ ' + simpWord + '</span>' : '') + '</div>' +
+          '<div class="py">' + (c.pinyin||"") + '</div>' +
+          '<div class="mn">' + (c.meaning||"") + '</div>' +
+        '</div>' +
+        '<div class="level-tag">' + levelLabel + '</div>' +
+        '<button class="del" data-del="' + encodeURIComponent(c.word) + '">✕</button>' +
+      '</div>';
+    }).join("");
+  }
+
+  document.getElementById("searchInput").addEventListener("input", renderDeckList);
+
+  document.getElementById("deckList").addEventListener("click", function(e){
+    var del = e.target.closest("[data-del]");
+    if(!del) return;
+    var word = decodeURIComponent(del.getAttribute("data-del"));
+    delete deck[word];
+    save();
+    refreshCountPill();
+    renderDeckList();
+  });
+
+  document.getElementById("backupBtn").addEventListener("click", function(){
+    var blob = new Blob([JSON.stringify(deck, null, 2)], {type:"application/json"});
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement("a");
+    var d = new Date();
+    a.href = url;
+    a.download = "mandarin-flashcards-backup-" + d.toISOString().slice(0,10) + ".json";
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  });
+
+  document.getElementById("restoreBtn").addEventListener("click", function(){
+    document.getElementById("restoreInput").click();
+  });
+  document.getElementById("restoreInput").addEventListener("change", function(e){
+    var file = e.target.files[0];
+    if(!file) return;
+    var reader = new FileReader();
+    reader.onload = function(ev){
+      try{
+        var incoming = JSON.parse(ev.target.result);
+        Object.keys(incoming).forEach(function(w){ deck[w] = incoming[w]; });
+        save();
+        refreshCountPill();
+        renderDeckList();
+        alert("Backup restored.");
+      }catch(err){
+        alert("Could not read that file — is it a backup exported from this app?");
+      }
+    };
+    reader.readAsText(file, "UTF-8");
+  });
+
+  // ---------- NAV ----------
+  document.querySelectorAll(".nav-btn").forEach(function(btn){
+    btn.addEventListener("click", function(){
+      document.querySelectorAll(".nav-btn").forEach(function(b){ b.classList.remove("active"); });
+      btn.classList.add("active");
+      var v = btn.getAttribute("data-view");
+      document.querySelectorAll(".view").forEach(function(sec){ sec.classList.remove("active"); });
+      document.getElementById("view-" + v).classList.add("active");
+      if(v === "study"){
+        reviewingEarly = false;
+        buildQueue();
+        renderStudy();
+      }
+      if(v === "deck") renderDeckList();
+    });
+  });
+
+  // ---------- INIT ----------
+  load();
+  refreshCountPill();
+  buildQueue();
+  renderStudy();
+  renderDeckList();
+
+})();
+</script>
+</body>
+</html>
